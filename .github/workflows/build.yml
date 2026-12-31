@@ -1,0 +1,93 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+env:
+  SCHEME: DaJi
+  BUNDLE_ID: com.daji.app
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode
+        run: xcodebuild -version && xcode-select -p
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: |
+          cat > project.yml <<'YAML'
+          name: DaJi
+          options:
+            bundleIdPrefix: com.daji
+            deploymentTarget:
+              iOS: "16.0"
+          settings:
+            base:
+              SWIFT_VERSION: "5.0"
+              PRODUCT_BUNDLE_IDENTIFIER: com.daji.app
+              MARKETING_VERSION: "3.5.0"
+              CURRENT_PROJECT_VERSION: "1"
+              INFOPLIST_FILE: DaJi/Info.plist
+              GENERATE_INFOPLIST_FILE: NO
+              CODE_SIGNING_ALLOWED: NO
+              CODE_SIGNING_REQUIRED: NO
+          targets:
+            DaJi:
+              type: application
+              platform: iOS
+              sources:
+                - path: DaJi
+              settings:
+                base:
+                  PRODUCT_NAME: DaJi
+                  TARGETED_DEVICE_FAMILY: "1,2"
+                  SUPPORTS_MACCATALYST: NO
+              info:
+                path: DaJi/Info.plist
+                properties:
+                  CFBundleDisplayName: 妲己
+                  CFBundleShortVersionString: "3.5.0"
+                  CFBundleVersion: "1"
+                  UILaunchScreen: {}
+                  NSMicrophoneUsageDescription: 语音输入需要麦克风
+                  NSSpeechRecognitionUsageDescription: 语音识别需要权限
+                  UISupportedInterfaceOrientations:
+                    - UIInterfaceOrientationPortrait
+          YAML
+          xcodegen generate
+          ls -la DaJi.xcodeproj
+
+      - name: Build (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project DaJi.xcodeproj -scheme DaJi \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            build 2>&1 | tee build.log | tail -40
+
+      - name: Package IPA
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          echo "APP=$APP"
+          mkdir -p dist/Payload
+          cp -R "$APP" dist/Payload/
+          cd dist && zip -qr ../DaJi_${GITHUB_RUN_NUMBER}.ipa Payload
+          cd ..
+          ls -la *.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: DaJi-ipa
+          path: "*.ipa"
+          retention-days: 30
