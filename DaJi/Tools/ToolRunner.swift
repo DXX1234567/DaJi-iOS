@@ -249,18 +249,49 @@ final class ToolRunner: ObservableObject {
 // MARK: - Shell 执行
 enum ShellRunner {
     static func run(_ cmd: String) -> String {
-        guard let pipe = popen(cmd, "r") else { return "shell 不可用" }
-        defer { _ = pclose(pipe) }
+        var fds: [Int32] = [0, 0]
+        guard pipe(&fds) == 0 else { return "pipe failed" }
+        let readFD = fds[0], writeFD = fds[1]
+
+        var actions = posix_spawn_file_actions_t()
+        posix_spawn_file_actions_init(&actions)
+        posix_spawn_file_actions_addclose(&actions, readFD)
+        posix_spawn_file_actions_adddup2(&actions, writeFD, STDOUT_FILENO)
+        posix_spawn_file_actions_adddup2(&actions, writeFD, STDERR_FILENO)
+        posix_spawn_file_actions_addclose(&actions, writeFD)
+
+        var attr = posix_spawnattr_t()
+        posix_spawnattr_init(&attr)
+
+        var argv: [UnsafeMutablePointer<CChar>?] = [strdup("/bin/sh"), strdup("-c"), strdup(cmd), nil]
+        var envp: [UnsafeMutablePointer<CChar>?] = [
+            strdup("PATH=/usr/bin:/bin:/usr/sbin:/sbin:/var/jb/usr/bin:/var/jb/usr/local/bin"),
+            strdup("HOME=/var/mobile"),
+            strdup("TMPDIR=/tmp"),
+            nil
+        ]
+        var pid: pid_t = 0
+        let rc = posix_spawn(&pid, "/bin/sh", &actions, &attr, &argv, &envp)
+        posix_spawn_file_actions_destroy(&actions)
+        posix_spawnattr_destroy(&attr)
+        for p in argv { free(p) }
+        for p in envp { free(p) }
+        close(writeFD)
+        guard rc == 0 else { close(readFD); return "posix_spawn failed rc=\(rc)" }
+
         var out = ""
         var buf = [CChar](repeating: 0, count: 8192)
         while true {
-            let n = fread(&buf, 1, buf.count - 1, pipe)
+            let n = read(readFD, &buf, buf.count - 1)
             if n <= 0 { break }
             buf[Int(n)] = 0
             out += String(cString: buf)
             if out.count > 25000 { break }
         }
-        if out.count > 20000 { out = String(out.prefix(20000)) + "\n...(截断)" }
-        return out.isEmpty ? "(无输出)" : out
+        close(readFD)
+        var st: Int32 = 0
+        waitpid(pid, &st, 0)
+        if out.count > 20000 { out = String(out.prefix(20000)) + "\n...(truncated)" }
+        return out.isEmpty ? "(no output)" : out
     }
 }

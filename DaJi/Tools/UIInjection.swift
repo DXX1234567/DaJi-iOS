@@ -110,10 +110,6 @@ private enum SimulateTouchInject {
     }
     private static func run(_ path: String, _ args: [String]) -> String {
         guard FileManager.default.isExecutableFile(atPath: path) else { return "" }
-        let p = Process(); p.executableURL = URL(fileURLWithPath: path); p.arguments = args
-        let pipe = Pipe(); p.standardOutput = pipe; p.standardError = pipe
-        do { try p.run(); p.waitUntilExit() } catch { return "" }
-        let d = pipe.fileHandleForReading.readDataToEndOfFile()
-        return String(data: d, encoding: .utf8) ?? ""
+        return ShellRunner.run(([path] + args).joined(separator: " "))
     }
 }
