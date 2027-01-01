@@ -19,6 +19,8 @@ targets:
     platform: iOS
     sources:
       - path: DaJi
+        excludes:
+          - "Info.plist"
     settings:
       base:
         PRODUCT_NAME: DaJi

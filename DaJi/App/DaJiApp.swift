@@ -48,7 +48,7 @@ struct ContentView: View {
                         }
                         .padding()
                     }
-                    .onChange(of: chat.messages.count) { _, _ in
+                    .onChange(of: chat.messages.count) { _ in
                         if let last = chat.messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
                     }
                 }
