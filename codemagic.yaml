@@ -1,0 +1,32 @@
+workflows:
+  daji-ios-ipa:
+    name: Build DaJi iOS IPA (unsigned)
+    max_build_duration: 60
+    environment:
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Install XcodeGen
+        script: |
+          brew install xcodegen
+      - name: Generate Xcode project
+        script: |
+          xcodegen generate
+          ls -la DaJi.xcodeproj
+      - name: Build unsigned arm64 IPA
+        script: |
+          xcodebuild -project DaJi.xcodeproj -scheme DaJi \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            build
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          echo "APP=$APP"
+          mkdir -pPayload 2>/dev/null || true
+          mkdir -p dist/Payload
+          cp -R "$APP" dist/Payload/
+          cd dist && zip -qr ../DaJi.ipa Payload
+          ls -lh ../DaJi.ipa
+    artifacts:
+      - DaJi.ipa
