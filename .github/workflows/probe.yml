@@ -1,0 +1,7 @@
+name: Probe Ubuntu
+on: push
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "UBUNTU_RUNNER_OK"
