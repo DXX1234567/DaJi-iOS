@@ -1,0 +1,26 @@
+name: DaJi
+options:
+  bundleIdPrefix: com.daji
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    PRODUCT_BUNDLE_IDENTIFIER: com.daji.app
+    MARKETING_VERSION: "3.5.0"
+    CURRENT_PROJECT_VERSION: "1"
+    INFOPLIST_FILE: DaJi/Info.plist
+    GENERATE_INFOPLIST_FILE: NO
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+targets:
+  DaJi:
+    type: application
+    platform: iOS
+    sources:
+      - path: DaJi
+    settings:
+      base:
+        PRODUCT_NAME: DaJi
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
