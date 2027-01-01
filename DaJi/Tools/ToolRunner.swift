@@ -153,13 +153,9 @@ final class ToolRunner: ObservableObject {
     private func grepFiles(_ a: [String: Any]) -> String {
         guard let q = a["query"] as? String else { return "缺少 query" }
         let base = a["path"] as? String ?? FileManager.default.currentDirectoryPath
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/bin/grep")
-        task.arguments = ["-rn", q, base]
-        let pipe = Pipe(); task.standardOutput = pipe
-        do { try task.run() } catch { return "grep 不可用" }
-        let d = pipe.fileHandleForReading.readDataToEndOfFile()
-        return String(data: d, encoding: .utf8)?.prefix(4000).description ?? "无匹配"
+        let esc = q.replacingOccurrences(of: "\"", with: "\\\"")
+        let raw = ShellRunner.run("grep -rn \"\(esc)\" \(base) 2>/dev/null | head -100")
+        return raw.isEmpty || raw.hasPrefix("(无输出") ? "无匹配" : String(raw.prefix(4000))
     }
 
     private func fetchURL(_ a: [String: Any]) async -> String {
@@ -253,21 +249,18 @@ final class ToolRunner: ObservableObject {
 // MARK: - Shell 执行
 enum ShellRunner {
     static func run(_ cmd: String) -> String {
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/bin/sh")
-        task.arguments = ["-c", cmd]
-        let pipe = Pipe()
-        task.standardOutput = pipe
-        task.standardError = pipe
-        do {
-            try task.run()
-            task.waitUntilExit()
-            let d = pipe.fileHandleForReading.readDataToEndOfFile()
-            var out = String(data: d, encoding: .utf8) ?? ""
-            if out.count > 20000 { out = String(out.prefix(20000)) + "\n...(截断)" }
-            return out.isEmpty ? "(无输出, exit \(task.terminationStatus))" : out
-        } catch {
-            return "shell 不可用: \(error.localizedDescription)"
+        guard let pipe = popen(cmd, "r") else { return "shell 不可用" }
+        defer { _ = pclose(pipe) }
+        var out = ""
+        var buf = [CChar](repeating: 0, count: 8192)
+        while true {
+            let n = fread(&buf, 1, buf.count - 1, pipe)
+            if n <= 0 { break }
+            buf[Int(n)] = 0
+            out += String(cString: buf)
+            if out.count > 25000 { break }
         }
+        if out.count > 20000 { out = String(out.prefix(20000)) + "\n...(截断)" }
+        return out.isEmpty ? "(无输出)" : out
     }
 }
