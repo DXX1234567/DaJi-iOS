@@ -17,7 +17,7 @@ workflows:
         script: |
           set -e
           set -o pipefail
-          xcodebuild -project DaJi.xcodeproj -target DaJi \
+          xcodebuild -project DaJi.xcodeproj -scheme DaJi \
             -configuration Release -sdk iphoneos \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
