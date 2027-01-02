@@ -253,29 +253,28 @@ enum ShellRunner {
         guard pipe(&fds) == 0 else { return "pipe failed" }
         let readFD = fds[0], writeFD = fds[1]
 
-        var actions = posix_spawn_file_actions_t()
+        var actions: posix_spawn_file_actions_t? = nil
+        var attr: posix_spawnattr_t? = nil
         posix_spawn_file_actions_init(&actions)
+        posix_spawnattr_init(&attr)
         posix_spawn_file_actions_addclose(&actions, readFD)
         posix_spawn_file_actions_adddup2(&actions, writeFD, STDOUT_FILENO)
         posix_spawn_file_actions_adddup2(&actions, writeFD, STDERR_FILENO)
         posix_spawn_file_actions_addclose(&actions, writeFD)
 
-        var attr = posix_spawnattr_t()
-        posix_spawnattr_init(&attr)
+        let argvStrings = ["/bin/sh", "-c", cmd]
+        let envStrings = ["PATH=/usr/bin:/bin:/usr/sbin:/sbin:/var/jb/usr/bin:/var/jb/usr/local/bin",
+                          "HOME=/var/mobile", "TMPDIR=/tmp"]
+        var argv: [UnsafeMutablePointer<CChar>?] = argvStrings.map { strdup($0) } + [nil]
+        var envp: [UnsafeMutablePointer<CChar>?] = envStrings.map { strdup($0) } + [nil]
 
-        var argv: [UnsafeMutablePointer<CChar>?] = [strdup("/bin/sh"), strdup("-c"), strdup(cmd), nil]
-        var envp: [UnsafeMutablePointer<CChar>?] = [
-            strdup("PATH=/usr/bin:/bin:/usr/sbin:/sbin:/var/jb/usr/bin:/var/jb/usr/local/bin"),
-            strdup("HOME=/var/mobile"),
-            strdup("TMPDIR=/tmp"),
-            nil
-        ]
         var pid: pid_t = 0
         let rc = posix_spawn(&pid, "/bin/sh", &actions, &attr, &argv, &envp)
+
         posix_spawn_file_actions_destroy(&actions)
         posix_spawnattr_destroy(&attr)
-        for p in argv { free(p) }
-        for p in envp { free(p) }
+        for p in argv { if p != nil { free(p) } }
+        for p in envp { if p != nil { free(p) } }
         close(writeFD)
         guard rc == 0 else { close(readFD); return "posix_spawn failed rc=\(rc)" }
 
